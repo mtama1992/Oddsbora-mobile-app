@@ -196,14 +196,12 @@ export default function AdminPage() {
 
   const bettingPartners = useMemo(
     () => [
-      { name: 'Bet Pawa', url: 'https://www.betpawa.co.tz' },
-      { name: 'Meridian Bet', url: 'https://www.meridianbet.co.tz' },
-      { name: 'Betway', url: 'https://www.betway.co.tz' },
-      { name: '888bet', url: 'https://www.888bet.co.tz' },
-      { name: 'SportyBet', url: 'https://www.sportybet.co.tz' },
-      { name: 'SportPesa', url: 'https://www.sportpesa.co.tz' },
-      { name: 'Betalion', url: 'https://www.betalion.co.tz' },
-      { name: 'Winner', url: 'https://www.winner.co.tz' },
+      { name: 'BetPawa', url: 'https://www.betpawa.co.tz', logo: '/betpawa-logo.svg' },
+      { name: 'Lionbet', url: 'https://www.lionbet.co.tz', logo: '/lionbet-logo.svg' },
+      { name: 'Betway', url: 'https://www.betway.co.tz', logo: '/betway-logo.svg' },
+      { name: '888bet', url: 'https://www.888bet.co.tz', logo: '/888bet-logo.svg' },
+      { name: 'SportyBet', url: 'https://www.sportybet.co.tz', logo: '/sportybet-logo.svg' },
+      { name: 'SportPesa', url: 'https://www.sportpesa.co.tz', logo: '/sportpesa-logo.svg' },
     ],
     []
   );
