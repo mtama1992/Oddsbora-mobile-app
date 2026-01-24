@@ -96,11 +96,11 @@ export function AffiliateBettingSites() {
             target="_blank"
             rel="noopener noreferrer"
           >
-                <div className="w-12 h-12 mb-1 rounded-lg overflow-hidden bg-gray-100 flex items-center justify-center">
+                <div className="w-16 h-16 mb-1 rounded-lg overflow-hidden bg-white flex items-center justify-center p-2">
                   <img
                     src={site.bannerImage || site.logo}
                     alt={site.name}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain"
                   />
                 </div>
             <span className="text-xs text-center font-semibold text-gray-800 line-clamp-2">
