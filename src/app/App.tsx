@@ -6,18 +6,11 @@ import { PredictionMarket } from '@/app/components/prediction-market';
 import { AffiliateBettingSites } from '@/app/components/affiliate-betting-sites';
 import { Footer } from '@/app/components/footer';
 import { PaymentModal } from '@/app/components/payment-modal';
-import { LoginModal } from '@/app/components/login-modal';
-import { RegisterModal } from '@/app/components/register-modal';
+import { AuthModalSupabase } from '@/app/components/auth-modal-supabase';
 import { ChatModal } from '@/app/components/chat-modal';
 import { StatsBar } from '@/app/components/stats-bar';
-import AdminPage from '@/app/admin/AdminPage';
-import { Gift, Send, Lock, X, MessageSquare } from 'lucide-react';
-
-interface User {
-  phoneNumber: string;
-  name?: string;
-  email?: string;
-}
+import { useAuth } from '@/hooks/useAuth';
+import { Gift, X, MessageSquare } from 'lucide-react';
 
 interface Prediction {
   id: number;
@@ -48,26 +41,23 @@ interface UserTip {
 export default function App() {
   const [activeTab, setActiveTab] = useState('home');
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
-  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
-  const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [authModalTab, setAuthModalTab] = useState<'login' | 'register'>('login');
   const [isChatModalOpen, setIsChatModalOpen] = useState(false);
-  const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [selectedPredictionId, setSelectedPredictionId] = useState<number | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<string>('');
+  const [selectedCategoryPredictions, setSelectedCategoryPredictions] = useState<any[]>([]);
   const [userTips, setUserTips] = useState<UserTip[]>([]);
-  const [loggedInUser, setLoggedInUser] = useState<User | null>(null);
-  const [messageToAdmin, setMessageToAdmin] = useState('');
-  const [messageSent, setMessageSent] = useState(false);
   const [freePredictions, setFreePredictions] = useState<Prediction[]>([]);
   const [adminReplies, setAdminReplies] = useState<any[]>([]);
   const [unreadReplies, setUnreadReplies] = useState(0);
   const [showNotification, setShowNotification] = useState(false);
 
-  // Check for logged-in user on mount
+  // Use Supabase authentication
+  const { user: loggedInUser, signOut } = useAuth();
+
+  // Load free predictions on mount
   useEffect(() => {
-    const savedUser = localStorage.getItem('loggedInUser');
-    if (savedUser) {
-      setLoggedInUser(JSON.parse(savedUser));
-    }
 
     // Load free predictions from admin predictions
     const loadFreePredictions = () => {
@@ -116,7 +106,11 @@ export default function App() {
     const loadAdminReplies = () => {
       try {
         const allReplies = JSON.parse(localStorage.getItem('adminReplies') || '[]');
-        const userReplies = allReplies.filter((r: any) => r.userPhone === loggedInUser.phoneNumber);
+        // Use phone from user_metadata or email as fallback
+        const userIdentifier = loggedInUser.user_metadata?.phone || loggedInUser.phone || loggedInUser.email;
+        const userReplies = allReplies.filter((r: any) => 
+          r.userPhone === userIdentifier || r.userId === loggedInUser.id
+        );
         setAdminReplies(userReplies);
 
         // Check for unread replies
@@ -152,14 +146,8 @@ export default function App() {
     };
   }, [loggedInUser]);
 
-  const handleLoginSuccess = (user: User) => {
-    setLoggedInUser(user);
-    localStorage.setItem('loggedInUser', JSON.stringify(user));
-  };
-
-  const handleLogout = () => {
-    setLoggedInUser(null);
-    localStorage.removeItem('loggedInUser');
+  const handleLogout = async () => {
+    await signOut();
     setActiveTab('home');
     setAdminReplies([]);
     setUnreadReplies(0);
@@ -182,30 +170,10 @@ export default function App() {
     setAdminReplies((prev) => prev.filter((r) => r.id !== replyId));
   };
 
-  const handleSendMessageToAdmin = () => {
-    if (!messageToAdmin.trim() || !loggedInUser) return;
-
-    const message = {
-      id: Date.now().toString(),
-      userName: loggedInUser.name || 'User',
-      userPhone: loggedInUser.phoneNumber,
-      message: messageToAdmin,
-      timestamp: new Date().toISOString(),
-      read: false,
-    };
-
-    // Save to localStorage for admin to read
-    const existingMessages = JSON.parse(localStorage.getItem('userMessages') || '[]');
-    existingMessages.push(message);
-    localStorage.setItem('userMessages', JSON.stringify(existingMessages));
-
-    setMessageToAdmin('');
-    setMessageSent(true);
-    setTimeout(() => setMessageSent(false), 3000);
-  };
-
-  const handleUnlockPrediction = (predictionId: number) => {
+  const handleUnlockPrediction = (predictionId: number, categoryName: string, predictions: any[]) => {
     setSelectedPredictionId(predictionId);
+    setSelectedCategory(categoryName);
+    setSelectedCategoryPredictions(predictions);
     setIsPaymentModalOpen(true);
   };
 
@@ -246,27 +214,19 @@ export default function App() {
       {/* Header */}
       <Header 
         loggedInUser={loggedInUser}
-        onLoginClick={() => setIsLoginModalOpen(true)}
-        onRegisterClick={() => setIsRegisterModalOpen(true)}
-        onAdminClick={() => setIsAdminOpen(true)}
+        onLoginClick={() => {
+          setAuthModalTab('login');
+          setIsAuthModalOpen(true);
+        }}
+        onRegisterClick={() => {
+          setAuthModalTab('register');
+          setIsAuthModalOpen(true);
+        }}
         onLogout={handleLogout}
       />
 
-      {/* Admin Page */}
-      {isAdminOpen ? (
-        <main className="px-0 py-0">
-          <AdminPage />
-          <div className="px-4 pb-4">
-            <button
-              onClick={() => setIsAdminOpen(false)}
-              className="mt-4 bg-gray-800 border border-gray-700 text-white px-4 py-2 rounded-lg text-sm"
-            >
-              Back to App
-            </button>
-          </div>
-        </main>
-      ) : activeTab === 'home' && (
-        <main className="px-4 py-6 space-y-8">
+      {activeTab === 'home' && (
+        <main className="px-3 sm:px-4 py-4 sm:py-6 space-y-6 sm:space-y-8">
           {/* Stats Bar */}
           <section>
             <StatsBar />
@@ -293,40 +253,61 @@ export default function App() {
       )}
 
       {activeTab === 'predictions' && (
-        <main className="px-4 py-6">
-          <h2 className="text-2xl font-bold text-white mb-6">My Tips</h2>
+        <main className="px-3 sm:px-4 py-4 sm:py-6">
+          <h2 className="text-xl sm:text-2xl font-bold text-white mb-4 sm:mb-6">My Tips</h2>
           {userTips.length === 0 ? (
             <div className="text-center py-20">
               <p className="text-gray-400">No active tips yet</p>
             </div>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-2">
               {userTips.map((tip) => (
-                <div key={tip.id} className="bg-gray-800 rounded-lg p-4 border border-gray-700">
-                  <div className="flex justify-between items-start mb-3">
+                <div key={tip.id} className="bg-white rounded-md overflow-hidden shadow-md">
+                  {/* Header */}
+                  <div className="bg-gradient-to-r from-gray-800 to-black p-2 flex justify-between items-center">
                     <div>
-                      <h3 className="text-white font-bold">{tip.category}</h3>
-                      <p className="text-gray-400 text-sm">{tip.predictions.length} selections</p>
+                      <h3 className="text-white font-bold text-sm">{tip.category}</h3>
+                      <p className="text-gray-300 text-[10px]">{tip.predictions.length} selections</p>
                     </div>
-                    <span className={`px-2 py-1 rounded text-xs font-semibold ${
-                      tip.status === 'pending' ? 'bg-yellow-600 text-white' :
-                      tip.status === 'active' ? 'bg-blue-600 text-white' :
-                      tip.status === 'won' ? 'bg-green-600 text-white' :
-                      'bg-red-600 text-white'
-                    }`}>
-                      {tip.status.charAt(0).toUpperCase() + tip.status.slice(1)}
-                    </span>
+                    {tip.status !== 'pending' && (
+                      <span className={`px-2 py-0.5 rounded-full text-[9px] font-semibold ${
+                        tip.status === 'active' ? 'bg-green-500 text-green-950' :
+                        tip.status === 'won' ? 'bg-green-500 text-green-950' :
+                        'bg-red-400 text-red-900'
+                      }`}>
+                        {tip.status.charAt(0).toUpperCase() + tip.status.slice(1)}
+                      </span>
+                    )}
                   </div>
-                  <div className="bg-gray-900 rounded p-2 mb-3">
-                    {tip.predictions.map((pred, idx) => (
-                      <div key={idx} className="text-xs text-gray-300 py-1">
-                        {idx + 1}. {pred.predictionType} @ {pred.odds}
-                      </div>
-                    ))}
+
+                  {/* Table */}
+                  <div className="overflow-x-auto">
+                    <table className="w-full">
+                      <thead className="bg-gray-100 border-b border-gray-300">
+                        <tr>
+                          <th className="text-left py-1 px-2 text-[9px] font-semibold text-gray-700">#</th>
+                          <th className="text-left py-1 px-2 text-[9px] font-semibold text-gray-700">Match</th>
+                          <th className="text-left py-1 px-2 text-[9px] font-semibold text-gray-700">Tip</th>
+                          <th className="text-center py-1 px-2 text-[9px] font-semibold text-gray-700">Odds</th>
+                        </tr>
+                      </thead>
+                      <tbody className="bg-white divide-y divide-gray-200">
+                        {tip.predictions.map((pred, idx) => (
+                          <tr key={idx} className="hover:bg-gray-50 transition-colors">
+                            <td className="py-1 px-2 text-[9px] text-gray-900 font-medium">{idx + 1}</td>
+                            <td className="py-1 px-2 text-[9px] text-gray-900">{pred.teams}</td>
+                            <td className="py-1 px-2 text-[9px] text-gray-900">{pred.predictionType}</td>
+                            <td className="py-1 px-2 text-[9px] text-center text-gray-900 font-semibold">{pred.odds}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-gray-400 text-xs">Total Odds:</span>
-                    <span className="text-white font-bold">{tip.totalOdds}</span>
+
+                  {/* Footer */}
+                  <div className="bg-gray-50 border-t border-gray-300 p-1.5 flex justify-between items-center">
+                    <span className="text-gray-700 text-[10px] font-semibold">Total Odds:</span>
+                    <span className="text-green-600 text-sm font-bold">{tip.totalOdds}x</span>
                   </div>
                 </div>
               ))}
@@ -336,8 +317,8 @@ export default function App() {
       )}
 
       {activeTab === 'history' && (
-        <main className="px-4 py-6">
-          <h2 className="text-2xl font-bold text-white mb-6">Purchase History</h2>
+        <main className="px-3 sm:px-4 py-4 sm:py-6">
+          <h2 className="text-xl sm:text-2xl font-bold text-white mb-4 sm:mb-6">Purchase History</h2>
           {userTips.length === 0 ? (
             <div className="text-center py-20">
               <p className="text-gray-400">No purchase history yet</p>
@@ -354,13 +335,15 @@ export default function App() {
                   </div>
                   <div className="text-right">
                     <p className="text-white font-bold">{tip.totalOdds}x</p>
-                    <span className={`text-xs font-semibold ${
-                      tip.status === 'won' ? 'text-green-400' :
-                      tip.status === 'lost' ? 'text-red-400' :
-                      'text-yellow-400'
-                    }`}>
-                      {tip.status.charAt(0).toUpperCase() + tip.status.slice(1)}
-                    </span>
+                    {tip.status !== 'pending' && (
+                      <span className={`text-xs font-semibold ${
+                        tip.status === 'won' ? 'text-green-400' :
+                        tip.status === 'lost' ? 'text-red-400' :
+                        'text-yellow-400'
+                      }`}>
+                        {tip.status.charAt(0).toUpperCase() + tip.status.slice(1)}
+                      </span>
+                    )}
                   </div>
                 </div>
               ))}
@@ -370,20 +353,24 @@ export default function App() {
       )}
 
       {activeTab === 'profile' && (
-        <main className="px-4 py-6">
+        <main className="px-3 sm:px-4 py-4 sm:py-6">
           {loggedInUser ? (
-            <div className="space-y-6">
-              <h2 className="text-2xl font-bold text-white mb-6">My Profile</h2>
+            <div className="space-y-4 sm:space-y-6">
+              <h2 className="text-xl sm:text-2xl font-bold text-white mb-4 sm:mb-6">My Profile</h2>
               
               {/* User Info Card */}
               <div className="bg-gray-800 rounded-lg p-3 border border-gray-700 space-y-2">
                 <div>
                   <label className="text-gray-400 text-xs">Name</label>
-                  <p className="text-white font-semibold text-xs">{loggedInUser.name || 'Not set'}</p>
+                  <p className="text-white font-semibold text-xs">
+                    {loggedInUser.user_metadata?.name || loggedInUser.email?.split('@')[0] || 'Not set'}
+                  </p>
                 </div>
                 <div>
                   <label className="text-gray-400 text-xs">Phone Number</label>
-                  <p className="text-white font-semibold text-xs">{loggedInUser.phoneNumber}</p>
+                  <p className="text-white font-semibold text-xs">
+                    {loggedInUser.user_metadata?.phone || loggedInUser.phone || 'Not set'}
+                  </p>
                 </div>
                 <div>
                   <label className="text-gray-400 text-xs">Email</label>
@@ -392,15 +379,15 @@ export default function App() {
               </div>
 
               {/* Exclusive Offer */}
-              <div className="bg-gradient-to-r from-green-600 to-green-700 rounded-lg p-6 border border-green-500">
-                <div className="flex items-start gap-3">
-                  <Gift className="w-8 h-8 text-white flex-shrink-0" />
+              <div className="bg-gradient-to-r from-green-600 to-green-700 rounded-lg p-4 sm:p-6 border border-green-500">
+                <div className="flex items-start gap-2 sm:gap-3">
+                  <Gift className="w-6 h-6 sm:w-8 sm:h-8 text-white flex-shrink-0" />
                   <div>
-                    <h3 className="text-white font-bold text-lg mb-2">Exclusive Member Offer!</h3>
-                    <p className="text-green-100 text-sm mb-3">
+                    <h3 className="text-white font-bold text-base sm:text-lg mb-1 sm:mb-2">Exclusive Member Offer!</h3>
+                    <p className="text-green-100 text-xs sm:text-sm mb-2 sm:mb-3">
                       Get 50% OFF on your first premium prediction purchase. Use code: <span className="font-bold">MEMBER50</span>
                     </p>
-                    <p className="text-green-100 text-xs">
+                    <p className="text-green-100 text-[10px] sm:text-xs">
                       Valid for 7 days from signup. Don't miss out!
                     </p>
                   </div>
@@ -408,19 +395,19 @@ export default function App() {
               </div>
 
               {/* Message to Admin */}
-              <div className="bg-gray-800 rounded-lg p-6 border border-gray-700">
-                <h3 className="text-white font-bold mb-4 flex items-center gap-2">
-                  <MessageSquare className="w-5 h-5" />
+              <div className="bg-gray-800 rounded-lg p-4 sm:p-6 border border-gray-700">
+                <h3 className="text-white font-bold mb-3 sm:mb-4 flex items-center gap-2 text-sm sm:text-base">
+                  <MessageSquare className="w-4 h-4 sm:w-5 sm:h-5" />
                   Chat with Support
                 </h3>
-                <p className="text-gray-400 text-sm mb-4">
+                <p className="text-gray-400 text-xs sm:text-sm mb-3 sm:mb-4">
                   Have questions? Start a conversation with our support team.
                 </p>
                 <button
                   onClick={() => setIsChatModalOpen(true)}
-                  className="w-full bg-green-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-green-700 transition flex items-center justify-center gap-2"
+                  className="w-full bg-green-600 text-white px-4 py-2 sm:px-6 sm:py-3 rounded-lg text-sm sm:text-base font-semibold hover:bg-green-700 transition flex items-center justify-center gap-2"
                 >
-                  <MessageSquare className="w-5 h-5" />
+                  <MessageSquare className="w-4 h-4 sm:w-5 sm:h-5" />
                   Open Chat
                 </button>
               </div>
@@ -539,7 +526,10 @@ export default function App() {
               <h2 className="text-2xl font-bold text-white mb-2">Profile</h2>
               <p className="text-gray-400 mb-4">Please login to view your profile</p>
               <button
-                onClick={() => setIsLoginModalOpen(true)}
+                onClick={() => {
+                  setAuthModalTab('login');
+                  setIsAuthModalOpen(true);
+                }}
                 className="bg-green-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-green-700 transition"
               >
                 Login / Register
@@ -557,6 +547,8 @@ export default function App() {
         isOpen={isPaymentModalOpen}
         onClose={() => setIsPaymentModalOpen(false)}
         predictionId={selectedPredictionId || 0}
+        categoryName={selectedCategory}
+        categoryPredictions={selectedCategoryPredictions}
       />
 
       <ChatModal
@@ -565,19 +557,10 @@ export default function App() {
         user={loggedInUser}
       />
 
-      <LoginModal
-        isOpen={isLoginModalOpen}
-        onClose={() => setIsLoginModalOpen(false)}
-        onLoginSuccess={handleLoginSuccess}
-        onRegisterClick={() => {
-          setIsLoginModalOpen(false);
-          setIsRegisterModalOpen(true);
-        }}
-      />
-
-      <RegisterModal
-        isOpen={isRegisterModalOpen}
-        onClose={() => setIsRegisterModalOpen(false)}
+      <AuthModalSupabase
+        isOpen={isAuthModalOpen}
+        onClose={() => setIsAuthModalOpen(false)}
+        defaultTab={authModalTab}
       />
     </div>
   );

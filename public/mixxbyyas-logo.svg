@@ -1,0 +1,10 @@
+<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+  <rect width="200" height="200" fill="#FFD500" rx="8"/>
+  <!-- mixx text in italic bold -->
+  <text x="100" y="100" font-size="52" fill="#003087" font-weight="900" text-anchor="middle" font-family="Arial, sans-serif" font-style="italic">mixx</text>
+  <!-- By text -->
+  <text x="100" y="135" font-size="18" fill="#003087" font-weight="600" text-anchor="middle" font-family="Arial, sans-serif">By</text>
+  <!-- yas in blue oval -->
+  <ellipse cx="145" cy="132" rx="28" ry="22" fill="#003087"/>
+  <text x="145" y="140" font-size="20" fill="#FFD500" font-weight="bold" text-anchor="middle" font-family="Arial, sans-serif">yas</text>
+</svg>

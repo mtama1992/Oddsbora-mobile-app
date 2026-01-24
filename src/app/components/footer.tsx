@@ -6,8 +6,8 @@ export function Footer() {
       <div className="max-w-md mx-auto space-y-3">
         {/* Company Name */}
         <div className="text-center">
-          <h3 className="text-lg font-bold text-white mb-1">Keka Sure</h3>
-          <p className="text-xs text-gray-400">Your Trusted Betting Predictions Partner</p>
+          <h3 className="text-lg font-bold text-white mb-1"></h3>
+          <p className="text-xs text-gray-400"></p>
         </div>
 
         {/* Responsible Gaming */}
@@ -82,7 +82,7 @@ export function Footer() {
 
         {/* Copyright */}
         <div className="text-center text-xs text-gray-500 py-2 border-t border-gray-800">
-          <p>&copy; {new Date().getFullYear()} Keka Sure. All rights reserved.</p>
+          <p>&copy; {new Date().getFullYear()} OddBora. All rights reserved.</p>
           <p className="mt-0.5">OddBora - Betting Predictions Platform</p>
         </div>
       </div>

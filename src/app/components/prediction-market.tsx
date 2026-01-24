@@ -143,7 +143,7 @@ const defaultCategories: CategoryItem[] = [
 const STORAGE_KEY_ADMIN_CATEGORIES = 'adminCategories';
 
 interface PredictionMarketProps {
-  onUnlockPrediction: (predictionId: number) => void;
+  onUnlockPrediction: (predictionId: number, categoryName: string, predictions: Prediction[]) => void;
   onAddTip: (predictions: any[], totalOdds: string, category: string) => void;
 }
 
@@ -151,6 +151,7 @@ export function PredictionMarket({ onUnlockPrediction, onAddTip }: PredictionMar
   const [expandedCategories, setExpandedCategories] = useState<string[]>([]);
   const [adminPredictions, setAdminPredictions] = useState<Prediction[]>([]);
   const [adminCategories, setAdminCategories] = useState<CategoryItem[]>([]);
+  const [loadingCategory, setLoadingCategory] = useState<string | null>(null);
 
   // Load admin predictions once when component mounts
   useEffect(() => {
@@ -221,7 +222,11 @@ export function PredictionMarket({ onUnlockPrediction, onAddTip }: PredictionMar
   }, []);
 
   const allPredictions = useMemo(() => {
-    return [...mockPredictions, ...adminPredictions];
+    // Only show mock predictions if no admin predictions have been added
+    if (adminPredictions.length > 0) {
+      return adminPredictions;
+    }
+    return mockPredictions;
   }, [adminPredictions]);
 
   useEffect(() => {
@@ -286,11 +291,19 @@ export function PredictionMarket({ onUnlockPrediction, onAddTip }: PredictionMar
     return predictions.reduce((total, pred) => total * parseFloat(pred.odds), 1).toFixed(2);
   };
 
+  const handleSubmitAccumulator = (predictions: any[], totalOdds: string, categoryName: string) => {
+    setLoadingCategory(categoryName);
+    onAddTip(predictions, totalOdds, categoryName);
+    setTimeout(() => {
+      setLoadingCategory(null);
+    }, 1000);
+  };
+
   return (
-    <div className="space-y-6">
-      <h2 className="text-xl font-bold text-white">Prediction Markets</h2>
+    <div className="space-y-4 sm:space-y-6">
+      <h2 className="text-lg sm:text-xl font-bold text-white">Prediction Markets</h2>
       
-      <div className="flex flex-wrap gap-4">
+      <div className="space-y-3 sm:space-y-4">
         {categories.map((category) => {
           const predictions = getCategoryPredictions(category.name);
           const CategoryIcon = category.icon;
@@ -298,15 +311,15 @@ export function PredictionMarket({ onUnlockPrediction, onAddTip }: PredictionMar
           if (predictions.length === 0) return null;
 
           return (
-            <div key={category.name} className="space-y-2 flex-1 min-w-[200px] max-w-xs">
+            <div key={category.name} className="space-y-2 w-full">
               <button
                 onClick={() => toggleCategory(category.name)}
-                className={`w-full ${category.color} text-white p-2 rounded-lg flex items-center gap-2 transition-all duration-300 hover:shadow-lg`}
+                className={`w-full ${category.color} text-white p-4 rounded-lg flex items-center gap-2 transition-all duration-300 hover:shadow-lg hover:scale-105 hover:brightness-110`}
               >
-                <CategoryIcon className="w-4 h-4" />
-                <h3 className="font-bold text-sm">{category.name}</h3>
-                {category.isLocked && <Lock className="w-3 h-3 ml-1" />}
-                <Badge variant="secondary" className="ml-auto bg-white/20 text-white border-0 text-xs px-2 py-0">
+                <CategoryIcon className="w-5 h-5" />
+                <h3 className="font-bold text-base sm:text-lg">{category.name}</h3>
+                {category.isLocked && <Lock className="w-4 h-4 ml-1" />}
+                <Badge variant="secondary" className="ml-auto bg-white/20 text-white border-0 text-sm px-2 py-0">
                   {predictions.length} Tips
                 </Badge>
                 <ChevronDown
@@ -325,92 +338,101 @@ export function PredictionMarket({ onUnlockPrediction, onAddTip }: PredictionMar
             >
               {/* Single button containing all predictions in table format */}
               {predictions.length > 0 && (
-                <div className="bg-gray-800 rounded-lg p-2 border border-gray-700">
+                <div className="bg-white rounded-md overflow-hidden shadow-md">
                   {category.isLocked && predictions[0].isPaid ? (
                     // Locked category - show unlock button
-                    <div className="space-y-2">
+                    <div className="space-y-2 p-3">
                       <div className="flex items-center gap-2 mb-2">
-                        <Lock className="w-3 h-3 text-yellow-500" />
-                        <h4 className="text-gray-400 font-semibold text-xs">
+                        <Lock className="w-4 h-4 text-yellow-500" />
+                        <h4 className="text-gray-700 font-semibold text-sm">
                           Premium Predictions
                         </h4>
                       </div>
 
                       <div className="space-y-1 mb-2">
                         {predictions.map((prediction, idx) => (
-                          <div key={prediction.id} className="bg-gray-900 rounded px-2 py-1 flex justify-between items-center">
-                            <span className="text-gray-400 text-xs">{idx + 1}. Hidden</span>
-                            <span className="text-white font-bold text-xs">{prediction.odds}</span>
+                          <div key={prediction.id} className="bg-gray-100 rounded px-2 py-1 flex justify-between items-center">
+                            <span className="text-gray-600 text-sm">{idx + 1}. Hidden</span>
+                            <span className="text-gray-900 font-bold text-sm">{prediction.odds}</span>
                           </div>
                         ))}
                       </div>
 
                       <Button
-                        onClick={() => onUnlockPrediction(predictions[0].id)}
-                        className="w-full h-9 bg-yellow-600 hover:bg-yellow-700 text-white text-xs font-semibold"
+                        onClick={() => onUnlockPrediction(predictions[0].id, category.name, predictions)}
+                        className="w-full h-10 bg-yellow-600 hover:bg-yellow-700 text-white text-sm font-semibold"
                       >
                         Unlock All - TSh 2,000
                       </Button>
                     </div>
                   ) : (
-                    // Free category - show all predictions in table
-                    <div className="space-y-1">
-                      {/* Table Header */}
-                      <div className="grid grid-cols-12 gap-1 text-[10px] font-semibold text-gray-400 pb-1 border-b border-gray-700">
-                        <div className="col-span-5">Match</div>
-                        <div className="col-span-3">Tip</div>
-                        <div className="col-span-2 text-center">Odds</div>
-                        <div className="col-span-2 text-center">Conf.</div>
+                    // Free category - show all predictions in table (matching tip slip design)
+                    <div>
+                      {/* Header */}
+                      <div className="bg-gradient-to-r from-gray-800 to-black p-2 flex justify-between items-center">
+                        <div>
+                          <h3 className="text-white font-bold text-sm">{category.name}</h3>
+                          <p className="text-gray-300 text-[10px]">{predictions.length} selections</p>
+                        </div>
+                        {!category.isLocked && (
+                          <span className="px-2 py-0.5 rounded-full text-[9px] font-semibold bg-green-500 text-green-950">
+                            Free
+                          </span>
+                        )}
                       </div>
 
-                      {/* Table Rows */}
-                      {predictions.map((prediction, idx) => (
-                        <div key={prediction.id} className="grid grid-cols-12 gap-1 items-center text-[10px] py-1 border-b border-gray-700/50 last:border-0 hover:bg-gray-700/30 transition-colors">
-                          <div className="col-span-5">
-                            <div className="text-white font-semibold leading-tight text-[10px]">{prediction.teams}</div>
-                            <div className="text-gray-400 text-[9px] mt-0.5">⏰ {prediction.matchTime}</div>
-                          </div>
-                          <div className="col-span-3">
-                            <span className="text-green-400 font-semibold bg-gray-900 px-1 py-0.5 rounded text-[9px]">
-                              {prediction.predictionType}
-                            </span>
-                          </div>
-                          <div className="col-span-2 text-center">
-                            <span className="text-white font-bold text-[11px]">{prediction.odds}</span>
-                          </div>
-                          <div className="col-span-2 text-center">
-                            <span
-                              className={`${getConfidenceColor(
-                                prediction.confidence
-                              )} text-white text-[9px] px-1 py-0.5 rounded font-semibold`}
-                            >
-                              {prediction.confidence}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
+                      {/* Table */}
+                      <div className="overflow-x-auto">
+                        <table className="w-full">
+                          <thead className="bg-gray-100 border-b border-gray-300">
+                            <tr>
+                              <th className="text-left py-1 px-2 text-[9px] font-semibold text-gray-700">#</th>
+                              <th className="text-left py-1 px-2 text-[9px] font-semibold text-gray-700">Match</th>
+                              <th className="text-left py-1 px-2 text-[9px] font-semibold text-gray-700">Tip</th>
+                              <th className="text-center py-1 px-2 text-[9px] font-semibold text-gray-700">Odds</th>
+                            </tr>
+                          </thead>
+                          <tbody className="bg-white divide-y divide-gray-200">
+                            {predictions.map((prediction, idx) => (
+                              <tr key={prediction.id} className="hover:bg-gray-50 transition-colors">
+                                <td className="py-1 px-2 text-[9px] text-gray-900 font-medium">{idx + 1}</td>
+                                <td className="py-1 px-2 text-[9px] text-gray-900">{prediction.teams}</td>
+                                <td className="py-1 px-2 text-[9px] text-gray-900">{prediction.predictionType}</td>
+                                <td className="py-1 px-2 text-[9px] text-center text-gray-900 font-semibold">{prediction.odds}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
 
-                      {/* Total Odds Display */}
+                      {/* Footer */}
+                      <div className="bg-gray-50 border-t border-gray-300 p-1.5 flex justify-between items-center">
+                        <span className="text-gray-700 text-[10px] font-semibold">Total Odds:</span>
+                        <span className="text-green-600 text-sm font-bold">{calculateTotalOdds(predictions)}x</span>
+                      </div>
+
+                      {/* Submit Button */}
                       {predictions.length > 1 && (
-                        <div className="bg-gradient-to-r from-blue-900 to-blue-800 rounded-lg p-2 mt-2 border border-blue-500">
-                          <div className="flex justify-between items-center mb-1">
-                            <span className="text-blue-200 font-semibold text-[10px]">Total Accumulator:</span>
-                            <span className="text-white font-bold text-sm">{calculateTotalOdds(predictions)}x</span>
-                          </div>
+                        <div className="p-2 bg-white border-t border-gray-200">
                           <Button
-                            onClick={() => onAddTip(predictions, calculateTotalOdds(predictions), category.name)}
-                            className="w-full h-9 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+                            onClick={() => handleSubmitAccumulator(predictions, calculateTotalOdds(predictions), category.name)}
+                            disabled={loadingCategory === category.name}
+                            className="w-full h-8 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
                           >
-                            Submit Accumulator
+                            {loadingCategory === category.name ? (
+                              <span className="flex items-center justify-center gap-1">
+                                <svg className="animate-spin h-3 w-3" viewBox="0 0 24 24">
+                                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                                </svg>
+                                Adding...
+                              </span>
+                            ) : (
+                              'Add to My Tips'
+                            )}
                           </Button>
                         </div>
                       )}
-
-                      {/* Free indicator */}
-                      <div className="flex items-center justify-center gap-1 mt-1 pt-1 border-t border-gray-700">
-                        <Gift className="w-3 h-3 text-green-400" />
-                        <span className="text-green-400 text-[10px] font-semibold">Free Predictions</span>
-                      </div>
                     </div>
                   )}
                 </div>

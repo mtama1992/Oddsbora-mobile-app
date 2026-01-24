@@ -1,6 +1,7 @@
-﻿import { useEffect, useMemo, useState } from 'react';
-import { Bell, MessageSquare, Plus, Send, Trash2 } from 'lucide-react';
+﻿import { useEffect, useMemo, useState, useRef } from 'react';
+import { Bell, MessageSquare, Plus, Send, Trash2, Users, Upload, Download, FileSpreadsheet } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
+import { SuperAdminPanel } from './SuperAdminPanel';
 
 type Confidence = 'High' | 'Medium' | 'Low';
 
@@ -59,6 +60,14 @@ export interface PurchaseRecord {
   method: string;
   phone: string;
   timestamp: string;
+  predictions?: Array<{
+    teams: string;
+    odds: string;
+    predictionType: string;
+    matchTime: string;
+  }>;
+  totalOdds?: string;
+  predictionsCount?: number;
 }
 
 const STORAGE_KEYS = {
@@ -72,7 +81,7 @@ const STORAGE_KEYS = {
 };
 
 export default function AdminPage() {
-  const [activeTab, setActiveTab] = useState<'predictions' | 'messages' | 'notifications' | 'partners' | 'ads' | 'chat' | 'finance'>('predictions');
+  const [activeTab, setActiveTab] = useState<'predictions' | 'messages' | 'notifications' | 'partners' | 'ads' | 'chat' | 'finance' | 'users'>('predictions');
   const [predictions, setPredictions] = useState<AdminPrediction[]>([]);
   const [messages, setMessages] = useState<UserMessage[]>([]);
   const [notifications, setNotifications] = useState<string[]>([]);
@@ -85,9 +94,11 @@ export default function AdminPage() {
   const [chatInput, setChatInput] = useState('');
 
   const [formData, setFormData] = useState({
-    teams: '',
+    homeTeam: '',
+    awayTeam: '',
     odds: '',
     predictionType: '',
+    matchDate: '',
     matchTime: '',
     confidence: 'High' as Confidence,
     category: '',
@@ -96,6 +107,10 @@ export default function AdminPage() {
   });
   const [replyMessage, setReplyMessage] = useState('');
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
+  const [uploadStatus, setUploadStatus] = useState<{ show: boolean; message: string; type: 'success' | 'error' }>({ show: false, message: '', type: 'success' });
+
+  // File input ref for bulk upload
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Load persisted data
   useEffect(() => {
@@ -193,34 +208,236 @@ export default function AdminPage() {
     []
   );
 
-  const baseCategories = ['Sure Odd', 'Over 2.5', 'Over 1.5', 'Premium', 'Admin Special'];
+  const baseCategories = ['Sure Odd', 'Over 2.5', 'Over 1.5', 'Premium', 'Admin Special', 'Free Prediction'];
   const categories = useMemo(
-    () => Array.from(new Set([...baseCategories, ...adminCategories.map((c) => c.name).filter(Boolean)])),
+    () => Array.from(new Set([...baseCategories, ...adminCategories.filter(c => !c.isLocked).map((c) => c.name).filter(Boolean)])),
     [adminCategories]
   );
 
   const addNotification = (text: string) => setNotifications((n) => [text, ...n]);
 
-  const handleAddPrediction = () => {
-    if (!formData.teams || !formData.odds || !formData.predictionType || !formData.category) {
-      alert('Please fill all required fields');
+  // Category Management Functions
+  const handleAddCategory = () => {
+    const categoryName = prompt('Enter new category name:');
+    if (!categoryName?.trim()) return;
+    
+    if (categories.includes(categoryName.trim())) {
+      alert('Category already exists!');
       return;
     }
+
+    const newCategory: AdminCategory = {
+      id: Date.now().toString(),
+      name: categoryName.trim(),
+      isLocked: false,
+      color: '#10b981',
+      teams: [],
+    };
+    
+    setAdminCategories((cats) => [...cats, newCategory]);
+    addNotification(`Category "${categoryName}" added`);
+  };
+
+  const handleToggleCategoryLock = (categoryId: string) => {
+    setAdminCategories((cats) =>
+      cats.map((c) => (c.id === categoryId ? { ...c, isLocked: !c.isLocked } : c))
+    );
+  };
+
+  const handleDeleteCategory = (categoryId: string) => {
+    const category = adminCategories.find((c) => c.id === categoryId);
+    if (!category) return;
+    
+    const predictionsInCategory = predictions.filter((p) => p.category === category.name);
+    if (predictionsInCategory.length > 0) {
+      const confirmDelete = confirm(
+        `This category has ${predictionsInCategory.length} prediction(s). Delete anyway?`
+      );
+      if (!confirmDelete) return;
+    }
+
+    setAdminCategories((cats) => cats.filter((c) => c.id !== categoryId));
+    addNotification(`Category "${category.name}" deleted`);
+  };
+
+  const handleUpdateCategoryColor = (categoryId: string, color: string) => {
+    setAdminCategories((cats) =>
+      cats.map((c) => (c.id === categoryId ? { ...c, color } : c))
+    );
+  };
+
+  const handleAddPrediction = () => {
+    if (!formData.homeTeam || !formData.awayTeam || !formData.odds || !formData.predictionType || !formData.category) {
+      alert('Please fill all required fields (Home Team, Away Team, Odds, Prediction Type, Category)');
+      return;
+    }
+    
+    if (!formData.matchDate || !formData.matchTime) {
+      alert('Please select match date and time');
+      return;
+    }
+
+    const teams = `${formData.homeTeam} vs ${formData.awayTeam}`;
+    const matchTime = `${formData.matchDate} ${formData.matchTime}`;
+    const isFree = formData.category === 'Free Prediction' ? true : formData.isFree;
+    
     const newPred: AdminPrediction = {
       id: Date.now().toString(),
-      ...formData,
+      teams,
+      odds: formData.odds,
+      predictionType: formData.predictionType,
+      matchTime,
+      confidence: formData.confidence,
+      category: formData.category,
+      isFree: isFree,
+      bettingPartnerLinks: formData.bettingPartnerLinks,
       createdAt: new Date().toISOString(),
     };
     setPredictions((p) => [newPred, ...p]);
-    addNotification(`New prediction added: ${formData.teams}`);
+    addNotification(`New prediction added: ${teams}`);
     setFormData({
-      teams: '', odds: '', predictionType: '', matchTime: '', confidence: 'High', category: '', isFree: false,
+      homeTeam: '',
+      awayTeam: '',
+      odds: '',
+      predictionType: '',
+      matchDate: '',
+      matchTime: '',
+      confidence: 'High',
+      category: '',
+      isFree: false,
       bettingPartnerLinks: [{ name: '', url: '' }],
     });
   };
 
   const handleDeletePrediction = (id: string) => {
     setPredictions((p) => p.filter((x) => x.id !== id));
+  };
+
+  // Bulk Upload Functions
+  const handleDownloadTemplate = () => {
+    const template = `Home Team,Away Team,Match Date,Match Time,Category,Prediction Type,Odds,Confidence,Is Free
+Simba SC,Yanga SC,2026-01-25,18:00,Sure Odd,Home Win,2.35,High,No
+Manchester United,Liverpool,2026-01-26,20:00,Over 2.5,Over 2.5 Goals,1.85,High,No
+Barcelona,Real Madrid,2026-01-27,21:30,Over 1.5,Over 1.5 Goals,1.55,High,No
+Chelsea,Arsenal,2026-01-28,19:45,Premium,Both Teams To Score,1.75,Medium,No
+Bayern Munich,Dortmund,2026-01-29,20:30,Admin Special,Draw,3.10,Medium,No
+PSG,Marseille,2026-01-30,21:00,Free Prediction,Away Win,3.20,Low,Yes`;
+
+    const blob = new Blob([template], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'predictions_template.csv';
+    a.click();
+    window.URL.revokeObjectURL(url);
+  };
+
+  const parseCSV = (text: string): string[][] => {
+    const lines = text.split('\n');
+    return lines.map(line => {
+      const values: string[] = [];
+      let currentValue = '';
+      let inQuotes = false;
+
+      for (let i = 0; i < line.length; i++) {
+        const char = line[i];
+        if (char === '"') {
+          inQuotes = !inQuotes;
+        } else if (char === ',' && !inQuotes) {
+          values.push(currentValue.trim());
+          currentValue = '';
+        } else {
+          currentValue += char;
+        }
+      }
+      values.push(currentValue.trim());
+      return values;
+    });
+  };
+
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      const rows = parseCSV(text);
+
+      // Skip header row
+      const dataRows = rows.slice(1).filter(row => row.length >= 8 && row[0]);
+
+      if (dataRows.length === 0) {
+        setUploadStatus({ show: true, message: 'No valid data found in file', type: 'error' });
+        setTimeout(() => setUploadStatus({ show: false, message: '', type: 'success' }), 3000);
+        return;
+      }
+
+      const newPredictions: AdminPrediction[] = [];
+      let errors = 0;
+
+      dataRows.forEach((row, index) => {
+        try {
+          const [homeTeam, awayTeam, matchDate, matchTime, category, predictionType, odds, confidence, isFreeStr] = row;
+
+          // Validate required fields
+          if (!homeTeam || !awayTeam || !matchDate || !matchTime || !category || !predictionType || !odds) {
+            errors++;
+            return;
+          }
+
+          // Validate category exists
+          if (!categories.includes(category)) {
+            errors++;
+            console.warn(`Row ${index + 2}: Invalid category "${category}"`);
+            return;
+          }
+
+          const teams = `${homeTeam} vs ${awayTeam}`;
+          const matchDateTime = `${matchDate} ${matchTime}`;
+          const isFree = category === 'Free Prediction' || isFreeStr?.toLowerCase() === 'yes';
+          const validConfidence = ['High', 'Medium', 'Low'].includes(confidence) ? confidence as Confidence : 'Medium';
+
+          const newPred: AdminPrediction = {
+            id: `${Date.now()}_${index}`,
+            teams,
+            odds: odds,
+            predictionType: predictionType,
+            matchTime: matchDateTime,
+            confidence: validConfidence,
+            category: category,
+            isFree: isFree,
+            bettingPartnerLinks: [],
+            createdAt: new Date().toISOString(),
+          };
+
+          newPredictions.push(newPred);
+        } catch (err) {
+          errors++;
+          console.error(`Error processing row ${index + 2}:`, err);
+        }
+      });
+
+      if (newPredictions.length > 0) {
+        setPredictions((p) => [...newPredictions, ...p]);
+        addNotification(`✅ Uploaded ${newPredictions.length} prediction(s)${errors > 0 ? ` (${errors} errors)` : ''}`);
+        setUploadStatus({ 
+          show: true, 
+          message: `Successfully uploaded ${newPredictions.length} predictions${errors > 0 ? `. ${errors} rows had errors.` : ''}`, 
+          type: 'success' 
+        });
+      } else {
+        setUploadStatus({ show: true, message: 'No valid predictions found', type: 'error' });
+      }
+
+      setTimeout(() => setUploadStatus({ show: false, message: '', type: 'success' }), 5000);
+      
+      // Reset file input
+      event.target.value = '';
+    } catch (error) {
+      console.error('File upload error:', error);
+      setUploadStatus({ show: true, message: 'Error reading file. Please check format.', type: 'error' });
+      setTimeout(() => setUploadStatus({ show: false, message: '', type: 'success' }), 3000);
+    }
   };
 
   const handleAddBettingLink = () => {
@@ -327,100 +544,255 @@ export default function AdminPage() {
       .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
   }, [chatMessages, selectedChatUser]);
 
+  // Export purchases to Excel (CSV format)
+  const handleExportToExcel = () => {
+    if (purchases.length === 0) {
+      alert('No purchases to export');
+      return;
+    }
+
+    // Create CSV header
+    let csv = 'Date,Time,Transaction ID,Category,Phone Number,Payment Method,Amount (TSh),Predictions Count,Total Odds,Status\n';
+
+    // Add data rows
+    purchases.forEach((purchase) => {
+      const date = new Date(purchase.timestamp);
+      const dateStr = date.toLocaleDateString();
+      const timeStr = date.toLocaleTimeString();
+      const category = purchase.category || 'N/A';
+      const phone = purchase.phone || 'N/A';
+      const method = purchase.method || 'N/A';
+      const amount = purchase.amount || 0;
+      const predictionsCount = purchase.predictionsCount || 0;
+      const totalOdds = purchase.totalOdds || 'N/A';
+      
+      csv += `"${dateStr}","${timeStr}","${purchase.id}","${category}","${phone}","${method}",${amount},${predictionsCount},"${totalOdds}","Completed"\n`;
+    });
+
+    // Create and download file
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const filename = `OddBora_Sales_Report_${new Date().toISOString().split('T')[0]}.csv`;
+    link.href = url;
+    link.download = filename;
+    link.click();
+    window.URL.revokeObjectURL(url);
+  };
+
 
   return (
-    <div className="px-4 py-4 space-y-6">
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="text-xl font-bold text-white">Admin Panel</h2>
+    <div className="px-3 sm:px-4 py-3 sm:py-4 space-y-4 sm:space-y-6">
+      <div className="flex items-center justify-between mb-3 sm:mb-4">
+        <h2 className="text-lg sm:text-xl font-bold text-white">Admin Panel</h2>
       </div>
 
       {/* SECTION 1: PREDICTIONS */}
-      <div className="bg-gray-900 rounded-lg p-4 border border-gray-700">
-        <h3 className="text-lg font-bold text-green-500 mb-4">Predictions</h3>
-        <div className="space-y-4">
+      <div className="bg-gray-900 rounded-lg p-3 sm:p-4 border border-gray-700">
+        <h3 className="text-base sm:text-lg font-bold text-green-500 mb-3 sm:mb-4">Predictions</h3>
+        <div className="space-y-3 sm:space-y-4">
           {/* Add New Prediction Form */}
-          <div className="bg-gray-800 rounded-lg p-3 border border-gray-700">
-            <h4 className="text-white font-semibold mb-3">Add New Prediction</h4>
-            <div className="grid grid-cols-2 gap-3 mb-3">
-              <div>
-                <label className="text-white text-xs font-semibold mb-1 block">Teams</label>
-                <input
-                  type="text"
-                  placeholder="Simba SC vs Yanga"
-                  value={formData.teams}
-                  onChange={(e) => setFormData({ ...formData, teams: e.target.value })}
-                  className="w-full bg-gray-700 text-white border border-gray-600 rounded px-2 py-2 text-sm"
-                />
+          <div className="bg-gray-800 rounded-lg p-3 sm:p-4 border border-gray-700">
+            <h4 className="text-white font-semibold mb-3 text-sm flex items-center gap-2">
+              <span>Add New Prediction</span>
+            </h4>
+            
+            {/* Match Details Section */}
+            <div className="space-y-3 mb-4">
+              <div className="bg-gray-900 rounded p-3 border border-gray-700">
+                <p className="text-green-400 text-xs font-semibold mb-2">⚽ Match Details</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-white text-xs font-semibold mb-1 block">Home Team *</label>
+                    <input
+                      type="text"
+                      placeholder="e.g., Simba SC"
+                      value={formData.homeTeam}
+                      onChange={(e) => setFormData({ ...formData, homeTeam: e.target.value })}
+                      className="w-full bg-gray-700 text-white border border-gray-600 rounded px-3 py-2 text-sm focus:border-green-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-white text-xs font-semibold mb-1 block">Away Team *</label>
+                    <input
+                      type="text"
+                      placeholder="e.g., Yanga SC"
+                      value={formData.awayTeam}
+                      onChange={(e) => setFormData({ ...formData, awayTeam: e.target.value })}
+                      className="w-full bg-gray-700 text-white border border-gray-600 rounded px-3 py-2 text-sm focus:border-green-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-white text-xs font-semibold mb-1 block">Match Date *</label>
+                    <input
+                      type="date"
+                      value={formData.matchDate}
+                      onChange={(e) => setFormData({ ...formData, matchDate: e.target.value })}
+                      className="w-full bg-gray-700 text-white border border-gray-600 rounded px-3 py-2 text-sm focus:border-green-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-white text-xs font-semibold mb-1 block">Match Time *</label>
+                    <input
+                      type="time"
+                      value={formData.matchTime}
+                      onChange={(e) => setFormData({ ...formData, matchTime: e.target.value })}
+                      className="w-full bg-gray-700 text-white border border-gray-600 rounded px-3 py-2 text-sm focus:border-green-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
               </div>
-              <div>
-                <label className="text-white text-xs font-semibold mb-1 block">Odds</label>
-                <input
-                  type="text"
-                  placeholder="2.35"
-                  value={formData.odds}
-                  onChange={(e) => setFormData({ ...formData, odds: e.target.value })}
-                  className="w-full bg-gray-700 text-white border border-gray-600 rounded px-2 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="text-white text-xs font-semibold mb-1 block">Prediction Type</label>
-                <input
-                  type="text"
-                  placeholder="Over 2.5 Goals"
-                  value={formData.predictionType}
-                  onChange={(e) => setFormData({ ...formData, predictionType: e.target.value })}
-                  className="w-full bg-gray-700 text-white border border-gray-600 rounded px-2 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="text-white text-xs font-semibold mb-1 block">Match Time</label>
-                <input
-                  type="time"
-                  value={formData.matchTime}
-                  onChange={(e) => setFormData({ ...formData, matchTime: e.target.value })}
-                  className="w-full bg-gray-700 text-white border border-gray-600 rounded px-2 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="text-white text-xs font-semibold mb-1 block">Category</label>
-                <select
-                  value={formData.category}
-                  onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                  className="w-full bg-gray-700 text-white border border-gray-600 rounded px-2 py-2 text-sm"
-                >
-                  <option value="">Select Category</option>
-                  {categories.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="text-white text-xs font-semibold mb-1 block">Confidence</label>
-                <select
-                  value={formData.confidence}
-                  onChange={(e) => setFormData({ ...formData, confidence: e.target.value as Confidence })}
-                  className="w-full bg-gray-700 text-white border border-gray-600 rounded px-2 py-2 text-sm"
-                >
-                  <option value="High">High</option>
-                  <option value="Medium">Medium</option>
-                  <option value="Low">Low</option>
-                </select>
+
+              {/* Prediction Details Section */}
+              <div className="bg-gray-900 rounded p-3 border border-gray-700">
+                <p className="text-blue-400 text-xs font-semibold mb-2">🎯 Prediction Details</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-white text-xs font-semibold mb-1 block">Category *</label>
+                    <select
+                      value={formData.category}
+                      onChange={(e) => {
+                        const newCategory = e.target.value;
+                        setFormData({ 
+                          ...formData, 
+                          category: newCategory,
+                          isFree: newCategory === 'Free Prediction'
+                        });
+                      }}
+                      className="w-full bg-gray-700 text-white border border-gray-600 rounded px-3 py-2 text-sm focus:border-green-500 focus:outline-none"
+                    >
+                      <option value="">Select Category</option>
+                      {categories.map((c) => (
+                        <option key={c} value={c}>
+                          {c === 'Free Prediction' ? '🎁 ' : ''}{c}
+                        </option>
+                      ))}
+                    </select>
+                    {formData.category === 'Free Prediction' && (
+                      <p className="text-green-400 text-xs mt-1">✓ This will be a free prediction</p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="text-white text-xs font-semibold mb-1 block">Prediction Type *</label>
+                    <input
+                      type="text"
+                      placeholder="e.g., Over 2.5 Goals, Home Win"
+                      value={formData.predictionType}
+                      onChange={(e) => setFormData({ ...formData, predictionType: e.target.value })}
+                      className="w-full bg-gray-700 text-white border border-gray-600 rounded px-3 py-2 text-sm focus:border-green-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-white text-xs font-semibold mb-1 block">Odds *</label>
+                    <input
+                      type="text"
+                      placeholder="e.g., 2.35"
+                      value={formData.odds}
+                      onChange={(e) => setFormData({ ...formData, odds: e.target.value })}
+                      className="w-full bg-gray-700 text-white border border-gray-600 rounded px-3 py-2 text-sm focus:border-green-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-white text-xs font-semibold mb-1 block">Confidence Level</label>
+                    <select
+                      value={formData.confidence}
+                      onChange={(e) => setFormData({ ...formData, confidence: e.target.value as Confidence })}
+                      className="w-full bg-gray-700 text-white border border-gray-600 rounded px-3 py-2 text-sm focus:border-green-500 focus:outline-none"
+                    >
+                      <option value="High">🔥 High Confidence</option>
+                      <option value="Medium">⚡ Medium Confidence</option>
+                      <option value="Low">💡 Low Confidence</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Free Prediction Toggle - Only show if not Free Prediction category */}
+                {formData.category !== 'Free Prediction' && (
+                  <div className="mt-3 bg-gray-800 rounded px-3 py-2 border border-gray-700">
+                    <label className="text-white text-xs font-semibold flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={formData.isFree}
+                        onChange={(e) => setFormData({ ...formData, isFree: e.target.checked })}
+                        className="w-4 h-4 text-green-600 rounded focus:ring-green-500"
+                      />
+                      <span className="flex items-center gap-2">
+                        {formData.isFree ? '✅' : '🔒'} 
+                        {formData.isFree ? 'Make this prediction free (Visible to all users)' : 'Premium Prediction (Requires payment)'}
+                      </span>
+                    </label>
+                  </div>
+                )}
               </div>
             </div>
 
-            <label className="text-white text-xs font-semibold mb-2 flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={formData.isFree}
-                onChange={(e) => setFormData({ ...formData, isFree: e.target.checked })}
-                className="w-4 h-4"
-              />
-              Free Prediction
-            </label>
-
-            <Button onClick={handleAddPrediction} className="w-full bg-green-600 hover:bg-green-700 text-white text-sm py-2">
+            <Button 
+              onClick={handleAddPrediction} 
+              className="w-full bg-green-600 hover:bg-green-700 text-white text-sm py-3 font-semibold"
+            >
               <Plus size={16} className="mr-2" /> Add Prediction
             </Button>
+          </div>
+
+          {/* Bulk Upload Section */}
+          <div className="bg-gray-800 rounded-lg p-3 sm:p-4 border border-gray-700">
+            <h4 className="text-white font-semibold mb-3 text-sm flex items-center gap-2">
+              <Upload size={16} className="text-blue-400" />
+              <span>Bulk Upload Predictions</span>
+            </h4>
+            
+            <div className="space-y-3">
+              {/* Upload Status Alert */}
+              {uploadStatus.show && (
+                <div className={`rounded-lg p-3 border ${
+                  uploadStatus.type === 'success' 
+                    ? 'bg-green-900/30 border-green-500 text-green-400' 
+                    : 'bg-red-900/30 border-red-500 text-red-400'
+                }`}>
+                  <p className="text-sm">{uploadStatus.message}</p>
+                </div>
+              )}
+
+              <div className="bg-gray-900 rounded p-3 border border-gray-700">
+                <p className="text-gray-400 text-xs mb-3">
+                  Upload a CSV file with your predictions. The file should have columns: Home Team, Away Team, Match Date, Match Time, Category, Prediction Type, Odds, Confidence, Is Free
+                </p>
+                
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <Button
+                    onClick={handleDownloadTemplate}
+                    className="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-sm py-2"
+                  >
+                    <Download size={16} className="mr-2" /> Download Template
+                  </Button>
+                  
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".csv"
+                    onChange={handleFileUpload}
+                    className="hidden"
+                  />
+                  <Button
+                    onClick={() => fileInputRef.current?.click()}
+                    className="flex-1 bg-purple-600 hover:bg-purple-700 text-white text-sm py-2"
+                  >
+                    <Upload size={16} className="mr-2" /> Upload CSV
+                  </Button>
+                </div>
+
+                <div className="mt-3 text-xs text-gray-400 space-y-1">
+                  <p>📋 <strong>Format Requirements:</strong></p>
+                  <ul className="list-disc list-inside ml-2 space-y-1">
+                    <li>Date Format: YYYY-MM-DD (e.g., 2026-01-25)</li>
+                    <li>Time Format: HH:MM (e.g., 18:00)</li>
+                    <li>Category: Must match existing categories</li>
+                    <li>Confidence: High, Medium, or Low</li>
+                    <li>Is Free: Yes or No</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
           </div>
 
           {/* Betting Partner Links - Separate Section */}
@@ -471,6 +843,7 @@ export default function AdminPage() {
                     <div className="flex-1">
                       <p className="text-white font-semibold">{p.teams}</p>
                       <p className="text-gray-400 text-xs">{p.predictionType} @ {p.odds}</p>
+                      <p className="text-gray-500 text-xs">Category: {p.category}</p>
                     </div>
                     <button onClick={() => handleDeletePrediction(p.id)} className="text-red-500">
                       <Trash2 size={14} />
@@ -480,6 +853,141 @@ export default function AdminPage() {
               ))}
             </div>
           )}
+        </div>
+      </div>
+
+      {/* SECTION 2: CATEGORY MANAGEMENT */}
+      <div className="bg-gray-900 rounded-lg p-3 sm:p-4 border border-gray-700">
+        <div className="flex items-center justify-between mb-3 sm:mb-4">
+          <h3 className="text-base sm:text-lg font-bold text-cyan-500">Category Management</h3>
+          <Button
+            onClick={handleAddCategory}
+            className="bg-cyan-600 hover:bg-cyan-700 text-white text-xs sm:text-sm py-1 px-3"
+          >
+            <Plus size={14} className="mr-1" /> New Category
+          </Button>
+        </div>
+
+        <div className="space-y-2">
+          {/* Base Categories (Read-only) */}
+          <div className="bg-gray-800 rounded-lg p-3 border border-gray-700">
+            <h4 className="text-white font-semibold text-sm mb-2">Default Categories</h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {baseCategories.map((cat) => {
+                const predCount = predictions.filter((p) => p.category === cat).length;
+                return (
+                  <div
+                    key={cat}
+                    className="bg-gray-900 border border-gray-700 rounded px-3 py-2 flex items-center justify-between"
+                  >
+                    <div className="flex-1">
+                      <p className="text-white font-semibold text-sm">{cat}</p>
+                      <p className="text-gray-400 text-xs">{predCount} prediction(s)</p>
+                    </div>
+                    <span className="bg-blue-600 text-white text-xs px-2 py-1 rounded">Default</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Custom Categories */}
+          <div className="bg-gray-800 rounded-lg p-3 border border-gray-700">
+            <h4 className="text-white font-semibold text-sm mb-2">
+              Custom Categories ({adminCategories.length})
+            </h4>
+            {adminCategories.length === 0 ? (
+              <p className="text-gray-400 text-xs">No custom categories yet. Click "New Category" to add one.</p>
+            ) : (
+              <div className="space-y-2">
+                {adminCategories.map((cat) => {
+                  const predCount = predictions.filter((p) => p.category === cat.name).length;
+                  return (
+                    <div
+                      key={cat.id}
+                      className="bg-gray-900 border border-gray-700 rounded p-3 space-y-2"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2">
+                            <div
+                              className="w-4 h-4 rounded"
+                              style={{ backgroundColor: cat.color || '#10b981' }}
+                            />
+                            <p className="text-white font-semibold text-sm">{cat.name}</p>
+                          </div>
+                          <p className="text-gray-400 text-xs mt-1">{predCount} prediction(s)</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => handleToggleCategoryLock(cat.id)}
+                            className={`text-xs px-2 py-1 rounded ${
+                              cat.isLocked
+                                ? 'bg-red-600 text-white'
+                                : 'bg-green-600 text-white'
+                            }`}
+                            title={cat.isLocked ? 'Click to enable' : 'Click to disable'}
+                          >
+                            {cat.isLocked ? 'Disabled' : 'Active'}
+                          </button>
+                          <button
+                            onClick={() => handleDeleteCategory(cat.id)}
+                            className="text-red-500 hover:text-red-400"
+                            title="Delete category"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Color Picker */}
+                      <div className="flex items-center gap-2">
+                        <label className="text-gray-400 text-xs">Color:</label>
+                        <input
+                          type="color"
+                          value={cat.color || '#10b981'}
+                          onChange={(e) => handleUpdateCategoryColor(cat.id, e.target.value)}
+                          className="w-8 h-6 rounded border border-gray-600 cursor-pointer"
+                        />
+                        <span className="text-gray-500 text-xs">{cat.color || '#10b981'}</span>
+                      </div>
+
+                      {cat.isLocked && (
+                        <div className="bg-red-900/30 border border-red-700 rounded px-2 py-1">
+                          <p className="text-red-300 text-xs">
+                            ⚠️ This category is disabled and won't appear in the app
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Category Statistics */}
+          <div className="bg-gray-800 rounded-lg p-3 border border-gray-700">
+            <h4 className="text-white font-semibold text-sm mb-2">Category Statistics</h4>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <div className="bg-gray-900 rounded p-2">
+                <p className="text-gray-400 text-xs">Total Categories</p>
+                <p className="text-white font-bold text-lg">{baseCategories.length + adminCategories.length}</p>
+              </div>
+              <div className="bg-gray-900 rounded p-2">
+                <p className="text-gray-400 text-xs">Active Custom</p>
+                <p className="text-green-400 font-bold text-lg">
+                  {adminCategories.filter((c) => !c.isLocked).length}
+                </p>
+              </div>
+              <div className="bg-gray-900 rounded p-2">
+                <p className="text-gray-400 text-xs">Disabled</p>
+                <p className="text-red-400 font-bold text-lg">
+                  {adminCategories.filter((c) => c.isLocked).length}
+                </p>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -539,9 +1047,9 @@ export default function AdminPage() {
       </div>
 
       {/* SECTION 4: FINANCE & COMMUNICATIONS */}
-      <div className="bg-gray-900 rounded-lg p-4 border border-gray-700">
-        <h3 className="text-lg font-bold text-red-500 mb-4">Finance & Messages</h3>
-        <div className="grid grid-cols-2 gap-4">
+      <div className="bg-gray-900 rounded-lg p-3 sm:p-4 border border-gray-700">
+        <h3 className="text-base sm:text-lg font-bold text-red-500 mb-3 sm:mb-4">Finance & Messages</h3>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
           {/* Live Chat */}
           <div className="space-y-3">
             <div className="bg-gray-800 rounded p-3 border border-gray-700">
@@ -625,31 +1133,96 @@ export default function AdminPage() {
 
           {/* Finance */}
           <div className="space-y-3">
+            {/* Summary Card */}
             <div className="bg-gray-800 rounded p-3 border border-gray-700">
-              <h4 className="text-white font-semibold text-sm mb-2">Sales</h4>
+              <div className="flex items-center justify-between mb-3">
+                <h4 className="text-white font-semibold text-sm">Sales Summary</h4>
+                <Button
+                  onClick={handleExportToExcel}
+                  className="bg-green-600 hover:bg-green-700 text-white text-xs py-1 px-3 flex items-center gap-1"
+                  disabled={purchases.length === 0}
+                >
+                  <FileSpreadsheet size={14} />
+                  Export to Excel
+                </Button>
+              </div>
+              
               {purchases.length === 0 ? (
-                <p className="text-gray-400 text-xs">No purchases</p>
+                <p className="text-gray-400 text-xs">No purchases yet</p>
               ) : (
-                <div className="space-y-1">
-                  {Object.entries(purchases.reduce((acc: Record<string, { count: number; total: number }>, p) => {
-                    const date = new Date(p.timestamp).toLocaleDateString();
-                    if (!acc[date]) acc[date] = { count: 0, total: 0 };
-                    acc[date].count += 1;
-                    acc[date].total += p.amount || 0;
-                    return acc;
-                  }, {})).map(([date, stats]) => (
-                    <div key={date} className="flex justify-between text-xs bg-gray-900 p-1 rounded">
-                      <span className="text-white">{date}</span>
-                      <span className="text-green-400 font-semibold">TSh {stats.total.toLocaleString()}</span>
-                    </div>
-                  ))}
-                  <div className="border-t border-gray-700 pt-1 flex justify-between text-xs font-semibold mt-2">
-                    <span className="text-white">Total</span>
+                <div className="space-y-2">
+                  {/* Daily Breakdown */}
+                  <div className="space-y-1">
+                    {Object.entries(purchases.reduce((acc: Record<string, { count: number; total: number }>, p) => {
+                      const date = new Date(p.timestamp).toLocaleDateString();
+                      if (!acc[date]) acc[date] = { count: 0, total: 0 };
+                      acc[date].count += 1;
+                      acc[date].total += p.amount || 0;
+                      return acc;
+                    }, {})).map(([date, stats]) => (
+                      <div key={date} className="flex justify-between text-xs bg-gray-900 p-2 rounded">
+                        <div>
+                          <span className="text-white font-semibold">{date}</span>
+                          <span className="text-gray-400 ml-2">({stats.count} sales)</span>
+                        </div>
+                        <span className="text-green-400 font-semibold">TSh {stats.total.toLocaleString()}</span>
+                      </div>
+                    ))}
+                  </div>
+                  
+                  {/* Total */}
+                  <div className="border-t border-gray-700 pt-2 flex justify-between text-sm font-semibold">
+                    <span className="text-white">Total Revenue</span>
                     <span className="text-green-400">TSh {purchases.reduce((sum, p) => sum + (p.amount || 0), 0).toLocaleString()}</span>
                   </div>
                 </div>
               )}
             </div>
+
+            {/* Detailed Purchases Table */}
+            {purchases.length > 0 && (
+              <div className="bg-gray-800 rounded p-3 border border-gray-700">
+                <h4 className="text-white font-semibold text-sm mb-3">Recent Transactions</h4>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead className="bg-gray-900 border-b border-gray-700">
+                      <tr>
+                        <th className="text-left py-2 px-2 text-gray-400 font-semibold">Date/Time</th>
+                        <th className="text-left py-2 px-2 text-gray-400 font-semibold">Category</th>
+                        <th className="text-left py-2 px-2 text-gray-400 font-semibold">Phone</th>
+                        <th className="text-center py-2 px-2 text-gray-400 font-semibold">Tips</th>
+                        <th className="text-right py-2 px-2 text-gray-400 font-semibold">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-700">
+                      {purchases.slice().reverse().slice(0, 20).map((purchase) => (
+                        <tr key={purchase.id} className="hover:bg-gray-700/30">
+                          <td className="py-2 px-2 text-gray-300">
+                            <div>{new Date(purchase.timestamp).toLocaleDateString()}</div>
+                            <div className="text-[10px] text-gray-500">{new Date(purchase.timestamp).toLocaleTimeString()}</div>
+                          </td>
+                          <td className="py-2 px-2 text-white font-medium">{purchase.category || 'N/A'}</td>
+                          <td className="py-2 px-2 text-gray-300">{purchase.phone}</td>
+                          <td className="py-2 px-2 text-center">
+                            <span className="bg-blue-600 text-white px-2 py-0.5 rounded text-[10px]">
+                              {purchase.predictionsCount || 0}
+                            </span>
+                          </td>
+                          <td className="py-2 px-2 text-right text-green-400 font-semibold">
+                            TSh {(purchase.amount || 0).toLocaleString()}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {purchases.length > 20 && (
+                  <p className="text-gray-400 text-xs mt-2 text-center">
+                    Showing 20 most recent transactions. Export to see all.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Messages & Notifications */}
@@ -747,6 +1320,15 @@ export default function AdminPage() {
             )}
           </div>
         </div>
+      </div>
+
+      {/* SECTION: SUPER ADMIN - USER MANAGEMENT */}
+      <div className="bg-gray-900 rounded-lg p-3 sm:p-4 border border-gray-700">
+        <h3 className="text-base sm:text-lg font-bold text-purple-500 mb-3 sm:mb-4 flex items-center gap-2">
+          <Users className="w-5 h-5" />
+          User Management
+        </h3>
+        <SuperAdminPanel />
       </div>
     </div>
   );
