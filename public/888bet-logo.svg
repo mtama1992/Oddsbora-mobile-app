@@ -1,12 +1,19 @@
-<svg width="200" height="160" viewBox="0 0 200 160" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <!-- 888 circles in orange -->
-  <circle cx="43" cy="30" r="20" fill="#D35400" stroke="white" stroke-width="8"/>
-  <circle cx="43" cy="80" r="20" fill="#D35400" stroke="white" stroke-width="8"/>
-  <circle cx="100" cy="30" r="20" fill="#D35400" stroke="white" stroke-width="8"/>
-  <circle cx="100" cy="80" r="20" fill="#D35400" stroke="white" stroke-width="8"/>
-  <circle cx="157" cy="30" r="20" fill="#D35400" stroke="white" stroke-width="8"/>
-  <circle cx="157" cy="80" r="20" fill="#D35400" stroke="white" stroke-width="8"/>
+<svg width="200" height="200" viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- 888 pattern with circles -->
+  <g transform="translate(15, 20)">
+    <!-- First 8 -->
+    <ellipse cx="27" cy="20" rx="20" ry="18" fill="none" stroke="#E16C2B" stroke-width="8"/>
+    <ellipse cx="27" cy="58" rx="20" ry="18" fill="none" stroke="#E16C2B" stroke-width="8"/>
+    
+    <!-- Second 8 -->
+    <ellipse cx="85" cy="20" rx="20" ry="18" fill="none" stroke="#E16C2B" stroke-width="8"/>
+    <ellipse cx="85" cy="58" rx="20" ry="18" fill="none" stroke="#E16C2B" stroke-width="8"/>
+    
+    <!-- Third 8 -->
+    <ellipse cx="143" cy="20" rx="20" ry="18" fill="none" stroke="#E16C2B" stroke-width="8"/>
+    <ellipse cx="143" cy="58" rx="20" ry="18" fill="none" stroke="#E16C2B" stroke-width="8"/>
+  </g>
   
-  <!-- bet text -->
-  <text x="100" y="135" font-family="Arial, sans-serif" font-size="36" font-weight="bold" fill="#D35400" text-anchor="middle">bet</text>
+  <!-- "bet" text -->
+  <text x="100" y="155" font-family="Arial, sans-serif" font-size="54" font-weight="bold" fill="#E16C2B" text-anchor="middle">bet</text>
 </svg>

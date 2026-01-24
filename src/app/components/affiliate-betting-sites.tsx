@@ -100,7 +100,7 @@ export function AffiliateBettingSites() {
                   <img
                     src={site.bannerImage || site.logo}
                     alt={site.name}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain p-1"
                   />
                 </div>
             <span className="text-xs text-center font-semibold text-gray-800 line-clamp-2">
