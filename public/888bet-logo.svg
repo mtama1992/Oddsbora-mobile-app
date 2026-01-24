@@ -1,0 +1,12 @@
+<svg width="200" height="160" viewBox="0 0 200 160" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- 888 circles in orange -->
+  <circle cx="43" cy="30" r="20" fill="#D35400" stroke="white" stroke-width="8"/>
+  <circle cx="43" cy="80" r="20" fill="#D35400" stroke="white" stroke-width="8"/>
+  <circle cx="100" cy="30" r="20" fill="#D35400" stroke="white" stroke-width="8"/>
+  <circle cx="100" cy="80" r="20" fill="#D35400" stroke="white" stroke-width="8"/>
+  <circle cx="157" cy="30" r="20" fill="#D35400" stroke="white" stroke-width="8"/>
+  <circle cx="157" cy="80" r="20" fill="#D35400" stroke="white" stroke-width="8"/>
+  
+  <!-- bet text -->
+  <text x="100" y="135" font-family="Arial, sans-serif" font-size="36" font-weight="bold" fill="#D35400" text-anchor="middle">bet</text>
+</svg>

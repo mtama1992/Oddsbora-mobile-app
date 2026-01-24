@@ -1,0 +1,14 @@
+<svg width="150" height="150" viewBox="0 0 150 150" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Shield outline -->
+  <path d="M75 10 L130 30 L130 70 Q130 110, 75 140 Q20 110, 20 70 L20 30 Z" fill="white" stroke="#000000" stroke-width="3"/>
+  
+  <!-- Lion head silhouette -->
+  <path d="M75 40 Q85 35, 95 40 L100 50 Q105 55, 100 65 L95 75 Q90 85, 75 90 Q60 85, 55 75 L50 65 Q45 55, 50 50 Z" fill="#000000"/>
+  
+  <!-- Lion mane details -->
+  <path d="M60 45 Q65 40, 70 45 M80 45 Q85 40, 90 45 M55 55 Q50 50, 55 60 M95 55 Q100 50, 95 60" stroke="#000000" stroke-width="2" fill="none"/>
+  
+  <!-- Eye -->
+  <circle cx="68" cy="55" r="3" fill="#000000"/>
+  <circle cx="82" cy="55" r="3" fill="#000000"/>
+</svg>

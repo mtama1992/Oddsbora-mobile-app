@@ -12,51 +12,39 @@ interface BettingSite {
 const mockBettingSites: BettingSite[] = [
   {
     id: 1,
-    name: 'Bet Pawa',
-    logo: 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=200&h=200&fit=crop',
+    name: 'BetPawa',
+    logo: '/betpawa-logo.svg',
     affiliateLink: 'https://www.betpawa.co.tz',
   },
   {
     id: 2,
-    name: 'Meridian Bet',
-    logo: 'https://images.unsplash.com/photo-1614680376593-902f74cf0d41?w=200&h=200&fit=crop',
-    affiliateLink: 'https://www.meridianbet.co.tz',
+    name: 'Betalion',
+    logo: '/betalion-logo.svg',
+    affiliateLink: 'https://www.betalion.co.tz',
   },
   {
     id: 3,
     name: 'Betway',
-    logo: 'https://images.unsplash.com/photo-1611162616305-c69b3fa7fbe0?w=200&h=200&fit=crop',
+    logo: '/betway-logo.svg',
     affiliateLink: 'https://www.betway.co.tz',
   },
   {
     id: 4,
     name: '888bet',
-    logo: 'https://images.unsplash.com/photo-1622547748225-3fc4abd2cca0?w=200&h=200&fit=crop',
+    logo: '/888bet-logo.svg',
     affiliateLink: 'https://www.888bet.co.tz',
   },
   {
     id: 5,
     name: 'SportyBet',
-    logo: 'https://images.unsplash.com/photo-1614680376408-81e91ffe3db7?w=200&h=200&fit=crop',
+    logo: '/sportybet-logo.svg',
     affiliateLink: 'https://www.sportybet.co.tz',
   },
   {
     id: 6,
     name: 'SportPesa',
-    logo: 'https://images.unsplash.com/photo-1579952363873-27f3bade9f55?w=200&h=200&fit=crop',
+    logo: '/sportpesa-logo.svg',
     affiliateLink: 'https://www.sportpesa.co.tz',
-  },
-  {
-    id: 7,
-    name: 'Betalion',
-    logo: 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=200&h=200&fit=crop',
-    affiliateLink: 'https://www.betalion.co.tz',
-  },
-  {
-    id: 8,
-    name: 'Winner',
-    logo: 'https://images.unsplash.com/photo-1614680376408-81e91ffe3db7?w=200&h=200&fit=crop',
-    affiliateLink: 'https://www.winner.co.tz',
   },
 ];
 
@@ -73,7 +61,7 @@ export function AffiliateBettingSites() {
           const mapped: BettingSite[] = raw.map((p: any, idx: number) => ({
             id: idx + 1,
             name: String(p?.name || ''),
-              logo: String(p?.logo || 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=200&h=200&fit=crop'),
+              logo: String(p?.logo || '/logo.svg'),
               bannerImage: p?.bannerImage ? String(p.bannerImage) : undefined,
               appLink: p?.appLink ? String(p.appLink) : undefined,
               affiliateLink: String(p?.url || '#'),
