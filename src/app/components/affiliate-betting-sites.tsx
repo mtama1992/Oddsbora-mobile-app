@@ -18,9 +18,9 @@ const mockBettingSites: BettingSite[] = [
   },
   {
     id: 2,
-    name: 'Betalion',
-    logo: '/betalion-logo.svg',
-    affiliateLink: 'https://www.betalion.co.tz',
+    name: 'Lionbet',
+    logo: '/lionbet-logo.svg',
+    affiliateLink: 'https://www.lionbet.co.tz',
   },
   {
     id: 3,
@@ -100,7 +100,7 @@ export function AffiliateBettingSites() {
                   <img
                     src={site.bannerImage || site.logo}
                     alt={site.name}
-                    className="w-full h-full object-contain p-1"
+                    className="w-full h-full object-cover"
                   />
                 </div>
             <span className="text-xs text-center font-semibold text-gray-800 line-clamp-2">
